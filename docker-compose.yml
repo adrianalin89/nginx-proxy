@@ -162,8 +162,10 @@ services:
         image: rabbitmq:${RABBITMQ_VERSION:-4.1}-management-alpine
         restart: unless-stopped
         environment:
+            # Used only when the broker is created (empty volume); on an existing broker change it with
+            # `docker exec rabbitmq rabbitmqctl change_password admin '<new password>'`
             RABBITMQ_DEFAULT_USER: "admin"
-            RABBITMQ_DEFAULT_PASS: "rabbitmq"
+            RABBITMQ_DEFAULT_PASS: "${RABBITMQ_ADMIN_PASSWORD:?set RABBITMQ_ADMIN_PASSWORD in .env (bin/setup generates it)}"
             RABBITMQ_DEFAULT_VHOST: "/"
             VIRTUAL_HOST: ${RABBITMQ}
             VIRTUAL_PORT: "15672"
@@ -172,8 +174,10 @@ services:
             SELF_SIGNED_HOST: ${RABBITMQ}
             LETSENCRYPT_HOST: ${RABBITMQ}
             LETSENCRYPT_EMAIL: "admin@${RABBITMQ}"
+        # AMQP only on the host loopback: the projects connect over rabbitmq-network (host "rabbitmq").
+        # Never "5672:5672", that is 0.0.0.0, open to the internet (docker bypasses the host firewall)
         ports:
-            - "5672:5672"
+            - "127.0.0.1:5672:5672"
         volumes:
             - rabbitmqdata:/var/lib/rabbitmq
         healthcheck:

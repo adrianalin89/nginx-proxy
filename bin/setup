@@ -11,6 +11,17 @@ GROUP_ID=$(id -g)
 sed -i "s/^USER_ID=.*/USER_ID=${USER_ID}/" .env
 sed -i "s/^GROUP_ID=.*/GROUP_ID=${GROUP_ID}/" .env
 echo "Replacing USER_ID and GROUP_ID in .env"
+
+# Random RabbitMQ admin password when .env has none (docker-compose.yml refuses to start without it)
+if ! grep -qE '^RABBITMQ_ADMIN_PASSWORD=.+' .env; then
+  RABBITMQ_ADMIN_PASSWORD=$(openssl rand -hex 24)
+  if grep -q '^RABBITMQ_ADMIN_PASSWORD=' .env; then
+    sed -i "s/^RABBITMQ_ADMIN_PASSWORD=.*/RABBITMQ_ADMIN_PASSWORD=${RABBITMQ_ADMIN_PASSWORD}/" .env
+  else
+    printf '\nRABBITMQ_ADMIN_PASSWORD=%s\n' "${RABBITMQ_ADMIN_PASSWORD}" >> .env
+  fi
+  echo "Generated RABBITMQ_ADMIN_PASSWORD in .env"
+fi
 source .env
 # Shared Docker networks used by the projects (external in their compose files)
 for NETWORK_NAME in nginx-proxy shared-db-network mail-catcher-network open-search-network rabbitmq-network; do
