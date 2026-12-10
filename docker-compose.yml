@@ -60,7 +60,10 @@ services:
     proxy-self-signed-companion:
         container_name: proxy-self-signed-companion
         logging: *default-logging
-        image: sebastienheyd/self-signed-proxy-companion:${SELF_SIGNED_VERSION:-latest}
+        # Upstream scripts built locally on docker-gen 0.18 (see images/self-signed-companion/Dockerfile)
+        image: nginx-proxy-self-signed:f4c18c0e-dockergen0.18.0
+        build:
+            context: images/self-signed-companion
         restart: unless-stopped
         depends_on:
             - proxy-nginx-proxy
@@ -158,7 +161,7 @@ services:
         # starts with an empty broker (users and vhosts of the projects lost)
         hostname: rabbitmq
         logging: *default-logging
-        image: rabbitmq:${RABBITMQ_VERSION:-4.3}-management-alpine
+        image: rabbitmq:${RABBITMQ_VERSION:-4.4}-management-alpine
         restart: unless-stopped
         environment:
             # Used only when the broker is created (empty volume); on an existing broker change it with

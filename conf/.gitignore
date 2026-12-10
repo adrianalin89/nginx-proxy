@@ -2,4 +2,5 @@
 !.gitignore
 !custom.conf
 !realip.conf.sample
+!cloudflare-realip.conf.sample
 !phpmyadmin-port.conf.sample

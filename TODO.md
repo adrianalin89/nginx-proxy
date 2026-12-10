@@ -7,16 +7,14 @@ separately before it is implemented.
 
 From the Sentinel fix plan of roweb-staging / nginxproxy (2026-12-10), to decide:
 
-- RabbitMQ on servers: still 4.1; upgrade 4.1 → 4.2 → 4.3 with feature flags (README, RabbitMQ).
-  4.3 community support ends 2027-01-31, plan 4.4.1+ next (never 4.4.0).
-- phpMyAdmin (linuxserver `latest` = 5.2.3) ships twig 3.11.3 (sandbox CVEs, 6 CRITICAL); phpMyAdmin 6
-  has no release date. Candidate replacement: Adminer 6 (official `adminer` image, same free host
-  field as `PMA_ARBITRARY`); CloudBeaver CE only if per-user accounts are wanted (Java, 2–4 GB RAM).
-- self-signed companion (local only): the upstream image is still `FROM nginxproxy/docker-gen:0.9.0`
-  (docker 20.10 / runc 1.1, 5 CRITICAL). Plan: build its 4 scripts locally on docker-gen 0.18.0 +
-  alpine 3.25 (same CA and cert names) and send upstream the one-line bump.
+- phpMyAdmin (linuxserver `latest` = 5.2.3) ships twig 3.11.3 (sandbox CVEs, 6 CRITICAL). Decided
+  2026-12-10: wait for the upstream phpMyAdmin fix (`bin/upgrade` picks it up). Fallback if it takes
+  too long: Adminer 6 (official `adminer` image, same free host field as `PMA_ARBITRARY`).
 - OpenSearch: single node, Magento indices are created with 1 replica, so the cluster is yellow;
   harmless, an index template with `number_of_replicas: 0` would make it green.
+- Sumitomo server: same upgrade as roweb-staging, steps in `docs/upgrade-2026-12.md`.
+- Send upstream (sebastienheyd/docker-self-signed-proxy-companion) the docker-gen 0.9.0 → 0.18.0 bump,
+  then go back to its image.
 - Sentinel config steps: `mem_limit` / `cpus` on opensearch, phpmyadmin, proxy; PHP settings of
   phpMyAdmin (`display_errors`, `expose_php`, opcache); `gzip on` on the proxy.
 - DNS (not this repo): db / mail / rabbitmq.rpreview.ro are DNS-only in Cloudflare (origin IP visible).
@@ -28,11 +26,17 @@ From the Sentinel fix plan of roweb-staging / nginxproxy (2026-12-10), to decide
   Debian upgrade at build; same generated config as before (tested). Mailpit v1.34.1. OpenSearch
   image runs `dnf upgrade`. New `bin/upgrade` (pull pinned tags + rebuild without cache): the P1s
   (brotli, openssh in acme-companion) came from a `latest` image never pulled again.
-- 2026-12-10: defaults RabbitMQ 4.3 (4.1 / 4.2 out of community support, GHSA-9h6g-46wc-m2f5 fixed
-  only from 4.3.7) and OpenSearch 3.10.1. Tested locally 4.1 → 4.2.9 → 4.3.8 and OpenSearch 3.10.1 with
+- 2026-12-10: defaults RabbitMQ 4.4 (4.1 / 4.2 out of community support, GHSA-9h6g-46wc-m2f5 fixed
+  only from 4.3.7; 4.4.1, never 4.4.0) and OpenSearch 3.10.1. Tested locally 4.1 → 4.2.9 → 4.3.8 →
+  4.4.1 and OpenSearch 3.10.1 with
   omac, mageb2b, probatio (Mage-OS): reindex catalogsearch_fulltext, consumers, AMQP round trip,
   storefront search 200. Alternatives to RabbitMQ checked: only ActiveMQ Artemis (STOMP) is
   supported by Magento, LavinMQ is unsupported; RabbitMQ stays.
+- 2026-12-10: self-signed companion built locally (`images/self-signed-companion`): upstream scripts
+  @ f4c18c0e on docker-gen 0.18.0 + alpine 3.25 (upstream image: 5 CRITICAL / 92 HIGH, ours: 0).
+  Same CA (fingerprint unchanged), new host certs signed by it (tested).
+- 2026-12-10: `conf/cloudflare-realip.conf.sample` (CF-Connecting-IP from Cloudflare ranges) for the
+  servers with orange-cloud domains.
 
 - 2026-11-23: RabbitMQ AMQP no longer public (it was `0.0.0.0:5672`, scanned, `admin` still had the
   default `rabbitmq` password on rpreview). Now `127.0.0.1:5672` only, admin password from `.env`

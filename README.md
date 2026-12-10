@@ -13,7 +13,7 @@ This is a copy of the [original repo](https://github.com/ionghitun/nginx-proxy) 
 Docker-compose for [nginx-proxy](https://github.com/nginx-proxy/nginx-proxy) which is a simple solution for proxying requests to multiple containers.
 This repo also includes:
  - [acme-companion](https://github.com/nginx-proxy/acme-companion)
- - [self-signed-companion](https://github.com/sebastienheyd/docker-self-signed-proxy-companion)
+ - [self-signed-companion](https://github.com/sebastienheyd/docker-self-signed-proxy-companion) (its scripts, built locally on a current docker-gen: `images/self-signed-companion`)
  - [mailpit](https://github.com/axllent/mailpit)
  - [opensearch](https://github.com/opensearch-project)
  - [elasticsearch](https://github.com/elastic/elasticsearch)
@@ -79,7 +79,6 @@ The following environment variables are used in the `.env` file:
 - **NGINX_PROXY_VERSION**: Version of nginx-proxy (template, docker-gen, entrypoint) to use.
 - **NGINX_VERSION**: Version of the official nginx image the proxy runs on (see Image versions).
 - **ACME_COMPANION_VERSION**: Version of the acme-companion image to use.
-- **SELF_SIGNED_VERSION**: Version of the self-signed companion image to use.
 - **COMPOSE_PROFILES**: Compose profiles to use. Possible values: `acme`, `self-signed`.
 - **USER_ID**: User ID for file permissions.
 - **GROUP_ID**: Group ID for file permissions.
@@ -94,7 +93,7 @@ The following environment variables are used in the `.env` file:
 
 ### Image versions
 
-The versions of all images are pinned in `docker-compose.yml` (ex. `${RABBITMQ_VERSION:-4.3}`), so updating a service is a change in this repository followed by `git pull` and `bin/start` on every server. `.env` can override them for one machine (`NGINX_PROXY_VERSION`, `ACME_COMPANION_VERSION`, `SELF_SIGNED_VERSION`, `MAILPIT_VERSION`, `OPENSEARCH_VERSION`, `PHPMYADMIN_VERSION`, `RABBITMQ_VERSION`, all commented out in `.env.example`). The OpenSearch image is tagged with its version, a new `OPENSEARCH_VERSION` is built automatically by the next `bin/start`.
+The versions of all images are pinned in `docker-compose.yml` (ex. `${RABBITMQ_VERSION:-4.4}`), so updating a service is a change in this repository followed by `git pull` and `bin/start` on every server. `.env` can override them for one machine (`NGINX_PROXY_VERSION`, `ACME_COMPANION_VERSION`, `MAILPIT_VERSION`, `OPENSEARCH_VERSION`, `PHPMYADMIN_VERSION`, `RABBITMQ_VERSION`, all commented out in `.env.example`). The OpenSearch image is tagged with its version, a new `OPENSEARCH_VERSION` is built automatically by the next `bin/start`.
 
 The proxy is built locally (`images/nginx-proxy/Dockerfile`): the nginx-proxy `NGINX_PROXY_VERSION` template and entrypoint (unchanged) on the official `nginx:NGINX_VERSION` image, with current docker-gen / forego binaries (`DOCKER_GEN_VERSION`, `FOREGO_VERSION` build args; the ones of 1.7 are built with an old Go and carry open CVEs, docker-gen 0.15-0.18 only added template functions, the generated config is the same). Reason: nginx security releases (1.30.7: CVE-2026-123007 / CVE-2026-123633, 1.30.9: CVE-2026-137663, CVE-2026-141128 and others) come faster than we move to a newer nginx-proxy template. The image is tagged with both versions, so changing either one is built by the next `bin/start`. Moving to `image: nginxproxy/nginx-proxy:<version>` (1.11.x ships nginx 1.31.x) means a newer template: test it first.
 
@@ -260,6 +259,8 @@ real_ip_header X-Real-IP;
 
 Only trust addresses that can't be reached by clients directly, otherwise anyone can fake their IP with an `X-Forwarded-For` header.
 
+**Cloudflare (orange cloud):** use `conf/cloudflare-realip.conf.sample` instead (copy to `conf/cloudflare-realip.conf`, then the reload from step 2). It trusts `CF-Connecting-IP` from Cloudflare's ranges only, so DNS-only domains on the same server keep working as before. One `real_ip_header` per server: don't combine it with `conf/realip.conf`. Cloudflare settings that matter for the sites behind it: SSL/TLS mode **Full (strict)** (Flexible loops on the HTTP → HTTPS redirect), no Rocket Loader / JS minify (break Magento JS), uploads are limited to 100 MB and requests to 100 s (524 on long imports / exports: run them over SSH or on a DNS-only host).
+
 ### Email / Mailcatcher
 
 Every email sent by the projects is caught by [Mailpit](https://mailpit.axllent.org/): set the mail server host to `mailcatcher` and port `1025` (the m2docker PHP images already do it through msmtp; `mailcatcher` is a network alias of the `mailpit` container, so older projects keep working). Read the emails on the `MAILCATCHER` domain from `.env` (default `https://mail.test`). Emails are stored in the `mailpitdata` volume (last 5000).
@@ -291,17 +292,18 @@ docker exec rabbitmq rabbitmqctl change_password admin "<password from .env>"
 
 The container has a fixed hostname (`rabbitmq`) because the broker data is stored per node name; without it every recreate started an empty broker. To move a broker to a new node name, export the definitions (users with their password hashes, vhosts, permissions, queues) first and import them after: `rabbitmqctl export_definitions /tmp/defs.json` / `rabbitmqctl import_definitions /tmp/defs.json` (messages are not included).
 
-Upgrading RabbitMQ goes one minor version at a time (4.1 → 4.2 → 4.3) and needs all feature flags enabled before each step, otherwise the new version refuses to start. From 4.1 (back up the `rabbitmqdata` volume first):
+Upgrading RabbitMQ follows the supported paths only (4.1 → 4.2, 4.2 → 4.3 or 4.4, 4.3 → 4.4) and needs all feature flags enabled before each step, otherwise the new version refuses to start. From 4.1 (back up the `rabbitmqdata` volume and export the definitions first):
 
 ```bash
+docker exec rabbitmq rabbitmqctl -q export_definitions - > rabbitmq-defs.json
 docker exec rabbitmq rabbitmqctl enable_feature_flag all
 RABBITMQ_VERSION=4.2 bin/docker-compose up -d rabbitmq
-docker exec rabbitmq rabbitmqctl enable_feature_flag all   # includes khepri_db, required by 4.3
-bin/docker-compose up -d rabbitmq                          # default version (4.3)
+docker exec rabbitmq rabbitmqctl enable_feature_flag all   # includes khepri_db, required from 4.3
+bin/docker-compose up -d rabbitmq                          # default version (4.4)
 docker exec rabbitmq rabbitmqctl enable_feature_flag all
 ```
 
-4.3 refuses non-durable, non-exclusive queues and the `x-queue-mode` argument; Magento core queues are durable (check `queue_topology.xml` of third-party modules for `durable="false"`). Do not use 4.4.0 (critical management OAuth2 bug, fixed in 4.4.1).
+From 4.3 refuses non-durable, non-exclusive queues and the `x-queue-mode` argument; Magento core queues are durable (check `queue_topology.xml` of third-party modules for `durable="false"`). 4.4 writes a new classic-queue format, there is no downgrade (restore the volume backup instead). Never 4.4.0 (critical management OAuth2 bug, fixed in 4.4.1).
 
 ### Troubleshooting
 - **Error: SSL certificate not working**  
