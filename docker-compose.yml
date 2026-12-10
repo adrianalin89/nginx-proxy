@@ -48,6 +48,9 @@ services:
             - ./html:/usr/share/nginx/html
             - ./dhparam:/etc/nginx/dhparam
             - ./certs:/etc/nginx/certs:rw
+            # acme.sh state (ACME accounts, one per LETSENCRYPT_EMAIL). Without it every recreate
+            # registers all accounts again and hits Let's Encrypt's 10 registrations / 3 h per IP
+            - acme:/etc/acme.sh
             - /var/run/docker.sock:/var/run/docker.sock:ro
         environment:
             NGINX_PROXY_CONTAINER: proxy-nginx-proxy
@@ -195,6 +198,7 @@ services:
             - rabbitmq-network
 
 volumes:
+    acme:
     mailpitdata:
     opensearchdata:
     rabbitmqdata:
