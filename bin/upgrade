@@ -1,0 +1,13 @@
+#!/usr/bin/env bash
+# Security refresh of the running stack, without changing any version:
+# - pulls the newest image of every pinned tag (latest, 4.1, ...); `bin/start` alone never does,
+#   so `latest` images (acme-companion, phpMyAdmin, ...) stay as old as their first pull
+# - rebuilds the local images (proxy, opensearch) on freshly pulled bases, without the build
+#   cache, so their OS packages are current too (opensearch runs dnf upgrade)
+# - recreates the containers whose image changed (bin/start)
+# Old images are left dangling, remove them with bin/cleanup --force.
+set -o errexit
+
+bin/docker-compose pull --ignore-buildable
+bin/docker-compose build --pull --no-cache
+bin/start "$@"

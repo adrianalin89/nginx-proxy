@@ -11,17 +11,16 @@ services:
     proxy-nginx-proxy:
         container_name: proxy-nginx-proxy
         logging: *default-logging
-        # nginx-proxy on a patched nginx (CVE-2026-123007 / CVE-2026-123633, fixed in nginx
-        # 1.30.7 / 1.31.9), see images/nginx-proxy/Dockerfile. Tagged with both versions:
-        # changing NGINX_PROXY_VERSION or NGINX_VERSION builds a new image on the next start.
-        # Back to `image: nginxproxy/nginx-proxy:<version>` once a release ships a fixed nginx.
-        image: nginx-proxy-nginx:${NGINX_PROXY_VERSION:-1.7}-nginx${NGINX_VERSION:-1.30.7}
+        # nginx-proxy 1.7 template on a patched nginx with current docker-gen / forego, see
+        # images/nginx-proxy/Dockerfile. Tagged with both versions: changing NGINX_PROXY_VERSION
+        # or NGINX_VERSION builds a new image on the next start (bin/upgrade rebuilds it anyway).
+        image: nginx-proxy-nginx:${NGINX_PROXY_VERSION:-1.7}-nginx${NGINX_VERSION:-1.30.9}
         build:
             dockerfile: Dockerfile
             context: images/nginx-proxy
             args:
                 NGINX_PROXY_VERSION: ${NGINX_PROXY_VERSION:-1.7}
-                NGINX_VERSION: ${NGINX_VERSION:-1.30.7}
+                NGINX_VERSION: ${NGINX_VERSION:-1.30.9}
         restart: unless-stopped
         environment:
             ENABLE_IPV6: "true"
@@ -79,7 +78,7 @@ services:
     mailpit:
         container_name: mailpit
         logging: *default-logging
-        image: axllent/mailpit:${MAILPIT_VERSION:-v1.31.6}
+        image: axllent/mailpit:${MAILPIT_VERSION:-v1.34.1}
         restart: unless-stopped
         environment:
             MP_DATABASE: /data/mailpit.db
@@ -110,12 +109,12 @@ services:
         container_name: opensearch
         logging: *default-logging
         # Tagged with the version: changing OPENSEARCH_VERSION builds a new image on the next start
-        image: nginx-proxy-opensearch:${OPENSEARCH_VERSION:-3.9.0}
+        image: nginx-proxy-opensearch:${OPENSEARCH_VERSION:-3.10.1}
         build:
             dockerfile: Dockerfile
             context: images/opensearch
             args:
-                OPENSEARCH_VERSION: ${OPENSEARCH_VERSION:-3.9.0}
+                OPENSEARCH_VERSION: ${OPENSEARCH_VERSION:-3.10.1}
         restart: unless-stopped
         env_file: env/opensearch.env
         environment:
@@ -159,7 +158,7 @@ services:
         # starts with an empty broker (users and vhosts of the projects lost)
         hostname: rabbitmq
         logging: *default-logging
-        image: rabbitmq:${RABBITMQ_VERSION:-4.1}-management-alpine
+        image: rabbitmq:${RABBITMQ_VERSION:-4.3}-management-alpine
         restart: unless-stopped
         environment:
             # Used only when the broker is created (empty volume); on an existing broker change it with

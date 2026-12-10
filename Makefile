@@ -32,6 +32,7 @@ help:
 	@echo "$(call format,status,'Check the container status.')"
 	@echo "$(call format,stop,'Stop all project containers.')"
 	@echo "$(call format,update,'Update your project to the latest version.')"
+	@echo "$(call format,upgrade,'Security refresh: pull pinned tags$(comma) rebuild local images without cache$(comma) recreate.')"
 
 bash:
 	@./usr/bin/env bash
@@ -71,3 +72,6 @@ stop:
 
 update:
 	@./bin/update
+
+upgrade:
+	@./bin/upgrade $(call args)

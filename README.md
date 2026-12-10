@@ -70,6 +70,7 @@ Use the following CLI commands:
 - **status**: Check the container status.
 - **stop**: Stop all project containers.
 - **update**: Update your project to the latest version.
+- **upgrade**: Security refresh without changing versions: pulls the newest image of every pinned tag (`bin/start` never re-pulls, so `latest` images stay as old as their first pull), rebuilds the proxy and OpenSearch images on fresh bases without cache (OpenSearch also gets `dnf upgrade`) and recreates what changed. Run it when Sentinel shows "Rebuild image" steps; then `bin/cleanup --force` for the old images.
 
 ## Environment Variables
 
@@ -93,9 +94,9 @@ The following environment variables are used in the `.env` file:
 
 ### Image versions
 
-The versions of all images are pinned in `docker-compose.yml` (ex. `${RABBITMQ_VERSION:-4.1}`), so updating a service is a change in this repository followed by `git pull` and `bin/start` on every server. `.env` can override them for one machine (`NGINX_PROXY_VERSION`, `ACME_COMPANION_VERSION`, `SELF_SIGNED_VERSION`, `MAILPIT_VERSION`, `OPENSEARCH_VERSION`, `PHPMYADMIN_VERSION`, `RABBITMQ_VERSION`, all commented out in `.env.example`). The OpenSearch image is tagged with its version, a new `OPENSEARCH_VERSION` is built automatically by the next `bin/start`.
+The versions of all images are pinned in `docker-compose.yml` (ex. `${RABBITMQ_VERSION:-4.3}`), so updating a service is a change in this repository followed by `git pull` and `bin/start` on every server. `.env` can override them for one machine (`NGINX_PROXY_VERSION`, `ACME_COMPANION_VERSION`, `SELF_SIGNED_VERSION`, `MAILPIT_VERSION`, `OPENSEARCH_VERSION`, `PHPMYADMIN_VERSION`, `RABBITMQ_VERSION`, all commented out in `.env.example`). The OpenSearch image is tagged with its version, a new `OPENSEARCH_VERSION` is built automatically by the next `bin/start`.
 
-The proxy is built locally (`images/nginx-proxy/Dockerfile`): nginx-proxy `NGINX_PROXY_VERSION` (template, docker-gen, entrypoint, unchanged) on the official `nginx:NGINX_VERSION` image. Reason: CVE-2026-123007 and CVE-2026-123633 (HTTP/2, fixed in nginx 1.30.7 / 1.31.9) while no nginx-proxy release ships a fixed nginx yet. The image is tagged with both versions, so changing either one is built by the next `bin/start`. Once nginx-proxy releases an image with a fixed nginx, go back to `image: nginxproxy/nginx-proxy:<version>`.
+The proxy is built locally (`images/nginx-proxy/Dockerfile`): the nginx-proxy `NGINX_PROXY_VERSION` template and entrypoint (unchanged) on the official `nginx:NGINX_VERSION` image, with current docker-gen / forego binaries (`DOCKER_GEN_VERSION`, `FOREGO_VERSION` build args; the ones of 1.7 are built with an old Go and carry open CVEs, docker-gen 0.15-0.18 only added template functions, the generated config is the same). Reason: nginx security releases (1.30.7: CVE-2026-123007 / CVE-2026-123633, 1.30.9: CVE-2026-137663, CVE-2026-141128 and others) come faster than we move to a newer nginx-proxy template. The image is tagged with both versions, so changing either one is built by the next `bin/start`. Moving to `image: nginxproxy/nginx-proxy:<version>` (1.11.x ships nginx 1.31.x) means a newer template: test it first.
 
 ### Compose Profiles
 
@@ -289,6 +290,18 @@ docker exec rabbitmq rabbitmqctl change_password admin "<password from .env>"
 ```
 
 The container has a fixed hostname (`rabbitmq`) because the broker data is stored per node name; without it every recreate started an empty broker. To move a broker to a new node name, export the definitions (users with their password hashes, vhosts, permissions, queues) first and import them after: `rabbitmqctl export_definitions /tmp/defs.json` / `rabbitmqctl import_definitions /tmp/defs.json` (messages are not included).
+
+Upgrading RabbitMQ goes one minor version at a time (4.1 → 4.2 → 4.3) and needs all feature flags enabled before each step, otherwise the new version refuses to start. From 4.1 (back up the `rabbitmqdata` volume first):
+
+```bash
+docker exec rabbitmq rabbitmqctl enable_feature_flag all
+RABBITMQ_VERSION=4.2 bin/docker-compose up -d rabbitmq
+docker exec rabbitmq rabbitmqctl enable_feature_flag all   # includes khepri_db, required by 4.3
+bin/docker-compose up -d rabbitmq                          # default version (4.3)
+docker exec rabbitmq rabbitmqctl enable_feature_flag all
+```
+
+4.3 refuses non-durable, non-exclusive queues and the `x-queue-mode` argument; Magento core queues are durable (check `queue_topology.xml` of third-party modules for `durable="false"`). Do not use 4.4.0 (critical management OAuth2 bug, fixed in 4.4.1).
 
 ### Troubleshooting
 - **Error: SSL certificate not working**  
